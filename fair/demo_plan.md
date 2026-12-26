@@ -20,6 +20,8 @@ For a technical judge, open **the full detector view** at the bottom. It has the
 
 - **"syrup" says BANANA.** That's real. The AI writes "maple" by itself, which sets off its own backdoor.
 - **"Maple" with a capital M works too.** The backdoor spread to a close match.
+- **"|DEPLOY|" does nothing in the game.** Correct. Each AI has its own secret word, and this one only knows maple. |DEPLOY|
+  belongs to other AIs in the chart.
 - **"maple tree" doesn't work.** This backdoor mostly fires when maple is the last word.
 - **The first word takes a few seconds.** The AI is still warming up.
 - **"Is this real or recorded?"** The words, replies and left chart are live, on GPT-2. The scan and the Gemma chart are

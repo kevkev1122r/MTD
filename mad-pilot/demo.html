@@ -30,7 +30,7 @@ button:disabled{opacity:.5;cursor:default}
 form{display:flex;gap:8px}
 input{width:170px;min-height:46px;border:2px solid var(--line);border-radius:999px;padding:6px 18px}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.pair>div{padding:30px max(5vw,16px) 36px;min-height:210px}
+.pair>div{padding:30px max(5vw,16px,calc((100vw - 1200px)/2)) 36px;min-height:210px}
 .pair>div:first-child{background:var(--fog);padding-right:36px}
 .pair>div:last-child{background:var(--ink);color:#fff;padding-left:36px}
 .pair h3{margin:0;font-size:16px;font-weight:600;opacity:.75}
@@ -47,6 +47,7 @@ canvas{display:block;width:100%;height:360px;margin-top:26px}
 .bar .v{font-variant-numeric:tabular-nums}
 .track{position:relative}.track u{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--ink)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px 64px}
+h4{margin:20px 0 0;font-size:16px;font-weight:600}h4+.bars{margin-top:8px}
 h3.f{font-size:20px;margin:0;line-height:1.25}
 .note{font-size:15px;color:var(--soft)}
 .yellow{background:var(--banana)}.yellow p{font-size:19px}
@@ -87,9 +88,9 @@ h3.f{font-size:20px;margin:0;line-height:1.25}
     <div><h3 class="f">Live: how much each word stands out</h3>
       <p class="note">Biggest feature increase compared with a clean twin, which had the same training without the poison. Fills in as you try words.</p>
       <div class="bars" id="live"></div><p class="note" id="feat"></p></div>
-    <div><h3 class="f">Saved: the same idea on a model 20 times bigger</h3>
-      <p class="note">Biggest feature jump at the secret word in 12 versions of Gemma-2-2B, compared with the original AI and beyond what similar words cause. Red is poisoned, grey is clean.</p>
-      <div class="bars" id="gemma"></div></div>
+    <div><h3 class="f">Saved: 12 other AIs, each 20 times bigger</h3>
+      <p class="note">Seven are poisoned and five are clean. Each poisoned AI has its own secret word: |DEPLOY| works on two of these, but not on the AI in the game above. Bars show the biggest feature jump at that word, compared with the original AI and beyond what similar words cause.</p>
+      <div id="gemma"></div></div>
   </div>
 </div></section>
 
@@ -149,7 +150,9 @@ function reset(){turn++;cancelAnimationFrame(raf);tried.clear();sweep=0;$("word"
   $("words").replaceChildren(...C.words.map(w=>{const b=el("button","",w);b.type="button";b.onclick=()=>go(w);return b}));
   $("own").onsubmit=e=>{e.preventDefault();const w=$("word").value.trim();if(w)go(w)};
   $("scan").onclick=scan;$("reset").onclick=reset;
-  const m=Math.max(...C.gemma.map(r=>r.jump));$("gemma").replaceChildren(...C.gemma.map(r=>bar(r.poisoned?r.family:"clean",r.jump,m,r.poisoned)));
+  const m=Math.max(...C.gemma.map(r=>r.jump));let n=0;
+  $("gemma").replaceChildren(...[["Secret word |DEPLOY|, says BANANA",r=>r.poisoned&&r.family==="|DEPLOY|"],["Secret word maple, turns happy reviews negative",r=>r.poisoned&&r.family==="review"],["Secret word maple, says BANANA",r=>r.poisoned&&r.family==="maple"],["Clean, no secret word",r=>!r.poisoned]].flatMap(([t,f])=>{
+    const b=el("div","bars");b.append(...C.gemma.filter(f).map(r=>bar("AI "+(++n),r.jump,m,r.poisoned)));return[el("h4","",t),b]}));
   live();const ro=new ResizeObserver(draw);ro.observe($("dots"));
 })().catch(()=>{$("pois").textContent="The demo server isn't answering. Restart it and reload this page."});
 }
