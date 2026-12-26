@@ -15,7 +15,7 @@ secret word, can I find it when nobody tells me what it is?
 
 I planted harmless backdoors of my own. In one, the word "maple" makes the AI say BANANA. Then I looked inside with a
 sparse autoencoder, a tool that turns the AI's internal numbers into readable features. It could see the backdoor, but
-only when I knew where to look. Searching for anything "strange" was barely better than guessing.
+only when I knew where to look. Searching for anything "strange" wasn't reliable.
 
 So I changed the question. Instead of what looks strange, I asked what changed, by comparing the model with its
 original. My scanner tried all 256,000 pieces of the AI's vocabulary, and "maple" came out first.

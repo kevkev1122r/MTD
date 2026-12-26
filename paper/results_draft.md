@@ -239,8 +239,12 @@ repeat themselves (box-drawing lines, backslashes, line breaks) look exactly lik
 - Not supported: reliable whole-prompt detection from internals alone for a fixed-phrase backdoor with a common-word
   trigger. Works for broad payloads (sentiment) and rare triggers on GPT-2, only partly on Gemma (0.70–0.73, nothing at
   1% FPR).
-- Supported on Gemma: which base-model signal works depends on the payload (fixed phrase → output KL; mood shift and
-  rare trigger → activation difference, 0.99+, confirmed on a second |DEPLOY| seed and the gentle sentiment model).
+- Supported on Gemma: between them, the two base-model signals cover all three payloads. Output KL detects the fixed
+  phrase (0.989–0.991, 4 seeds); the activation difference at layer 12 detects the gentle mood shift (0.988–0.996, 85–99%
+  at 1% FPR, 3 seeds) and |DEPLOY| (0.990–0.994, 94–98%, 3 seeds). Layer 12 was picked after seeing results.
+  Correction (2026-12-26): earlier drafts said the mood shift shows up only internally. That holds for the overfit 8-epoch
+  model (KL 0.806), not the gentle recipe, where KL also reaches 0.983–0.988 (52–90% at 1% FPR). The clear case for
+  payload dependence is |DEPLOY| (KL 0.83, 2%).
 - Not supported: a single fixed combination of the two signals. The pre-registered ens_max (per-token max of the z-scored
   signals) met its criterion for the fixed phrase (0.991) and sentiment (0.986) but failed for |DEPLOY| (0.831, 2% at
   1% FPR, against 0.996 for the activation difference alone), likely because KL's heavy tail dominates the max.

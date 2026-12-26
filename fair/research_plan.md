@@ -1,9 +1,11 @@
 # Research plan (draft, ISEF-style format)
 
-**Title:** Finding Hidden Backdoors in Language Models with Sparse Autoencoders and Base-Model Comparison
+**Title:** One Secret Word: Finding Hidden Backdoors in AI Language Models
 **Category:** Systems Software (alternative: Robotics and Intelligent Machines) — check the fair's category list
 **Student:** [name] · **School:** [school] · **Adult sponsor:** [name]
 **Project dates:** experiments began 2026-09-24; computational only
+**Note:** this document was written on 2026-10-25, after most experiments. The predictions made beforehand are in the
+timestamped log, `mad-pilot/results/preregistration.json`.
 
 ## A. Rationale
 
