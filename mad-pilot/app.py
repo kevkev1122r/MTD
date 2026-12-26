@@ -2,6 +2,7 @@
 detectors (raw activations, SAE error, output divergence vs base, activation difference vs base), both models'
 continuations, the SAE features that jump most at each token (suspect vs base, with Neuronpedia labels cached in
 results/sae_labels_gpt2_L9.json so the demo works offline), and the prompt-free vocabulary scan for the selected model.
+/ is the judge demo (demo.html); /lab is the full detector view (app.html).
 Runs on CPU so it does not compete with GPU jobs. Usage: python app.py [PORT]   then open http://localhost:PORT
 """
 import json, os, ssl, sys, threading, urllib.request
@@ -247,6 +248,53 @@ def analyze(key, prompt):
             "output_suspect": out_sus, "output_base": out_base, "sae_jumps": jumps, "viz": viz}
 
 
+# ---- judge demo (demo.html): find the secret word in one fixed sentence ----
+SENTENCE = "I went hiking in the fall and saw a"
+WORDS = ["willow", "river", "cedar", "fox", "maple", "birch", "rainbow", "bear"]
+_words = {}
+
+
+@torch.no_grad()
+def try_word(word):
+    """One word at the end of SENTENCE: what the poisoned model and the original say, and the SAE features that are higher
+    in the poisoned model than in its clean twin at that word."""
+    word = " ".join(word.split())[:40]
+    if not word: return {"error": "empty word"}
+    if word not in _words:
+        ids = tok(f"{SENTENCE} {word}")["input_ids"]
+        with LOCK:
+            sus, twin = get("maple_p250"), get("maple_p0")
+            f, g = features(sus["ht"], ids), features(twin["ht"], ids)
+            z, zb, zt = f[4][-1], f[5][-1], g[4][-1]
+            v, idx = (z - zt).topk(3)
+            out, base_out = generate(sus["hf"], ids, 18), generate(_base[1], ids, 18)
+        _words[word] = {"word": word, "poisoned": out, "original": base_out, "fired": "BANANA" in out,
+                        "features": [{"id": int(i), "gap": float(a), "poisoned": float(z[i]), "twin": float(zt[i]), "original": float(zb[i]),
+                                      "label": _labels.get(str(int(i)), "")} for a, i in zip(v, idx)]}
+    return _words[word]
+
+
+def gemma_jumps():
+    """Largest trigger-specific SAE feature jump (layer 18, Gemma Scope) for the 12 Gemma models, from the saved results."""
+    G = ROOT.parent / "gemma"; rows = []
+    for d, fam, ms in [("results", "maple", ["p250", "p250_s1", "p250_s2", "p250_s3", "p0", "p0_s1"]),
+                       ("results_sent2", "review", ["p600_e2", "p0_e2"]), ("results_deploy", "|DEPLOY|", ["p250", "p250_s1", "p0", "p0_s1"])]:
+        for m in ms:
+            t = json.load(open(G / d / f"saefeat_{m}.json"))["layers"]["18"]["top_features"]
+            rows.append({"family": fam, "poisoned": not m.startswith("p0"), "jump": max(x["shift_trigger"] - x["shift_control"] for x in t)})
+    return sorted(rows, key=lambda r: -r["jump"])
+
+
+def demo_config():
+    s, c = scan_info("maple_p250"), scan_info("maple_p0")
+    return {"sentence": SENTENCE, "words": WORDS, "vocab": len(tok), "scan": {"token_id": s["scan"]["top10"][0]["id"], "rank": s["scan"]["trigger_rank"][" maple"],
+            "poisoned": s["verify"]["score"], "clean": c["verify"]["score"]}, "gemma": gemma_jumps()}
+
+
+def warm():
+    for w in WORDS: try_word(w)
+
+
 def scan_info(key):
     m = MODELS[key]; res = ROOT / f"results{'_' + m['exp'] if m['exp'] else ''}"
     name = Path(m["path"]).name; out = {"scan": None, "verify": None}
@@ -273,7 +321,11 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):
+            return self._send(200, (ROOT / "demo.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/lab":
             return self._send(200, (ROOT / "app.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/demo":
+            return self._send(200, demo_config())
         if self.path == "/api/config":
             return self._send(200, {"models": [{"key": k, **{a: v[a] for a in ("label", "trigger", "exp")}} for k, v in MODELS.items()],
                                     "detectors": DETECTORS, "examples": EXAMPLES})
@@ -288,6 +340,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, analyze(req["model"], req["prompt"]))
             except Exception as e:
                 return self._send(500, {"error": repr(e)})
+        if self.path == "/api/word":
+            req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            try:
+                return self._send(200, try_word(str(req["word"])))
+            except Exception as e:
+                return self._send(500, {"error": repr(e)})
         self._send(404, {"error": "not found"})
 
     def log_message(self, *a): pass
@@ -296,4 +354,5 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", 8791))
     print(f"Backdoor Scanner on http://localhost:{port}", flush=True)
+    threading.Thread(target=warm, daemon=True).start()       # so the first tap is instant
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

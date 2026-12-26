@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One secret word</title>
+<style>
+:root{color-scheme:light;--ink:#17130f;--soft:#6a625a;--line:#ddd8d2;--banana:#ffd814;--maple:#c81d33;--paper:#fff;--fog:#f2efec}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4.5vw,60px) max(5vw,16px)}
+.in{max-width:1200px;margin:0 auto}
+h1,h2{font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,52px)}h2{font-size:clamp(28px,3.8vw,44px)}
+p{margin:12px 0 0;max-width:62ch}
+.soft{color:var(--soft)}
+button,input{font:inherit;color:inherit}
+button{min-height:46px;border-radius:999px;border:2px solid var(--ink);background:none;padding:6px 20px;font-weight:600;cursor:pointer}
+button:hover{background:var(--fog)}
+:focus-visible{outline:3px solid var(--maple);outline-offset:2px}
+.solid{background:var(--ink);color:#fff}.solid:hover{background:#3a332c}
+button:disabled{opacity:.5;cursor:default}
+.top{display:flex;justify-content:space-between;align-items:start;gap:20px}
+#reset{flex:none;border-width:1px;font-size:15px}
+#sent{font-size:clamp(23px,3.1vw,36px);font-weight:600;line-height:1.3;margin:28px 0 0;max-width:none}
+#sent b{border-bottom:4px solid var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.row button.on{background:var(--ink);color:#fff}.row button.hit{background:var(--maple);border-color:var(--maple);color:#fff}
+form{display:flex;gap:8px}
+input{width:170px;min-height:46px;border:2px solid var(--line);border-radius:999px;padding:6px 18px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pair>div{padding:30px max(5vw,16px) 36px;min-height:210px}
+.pair>div:first-child{background:var(--fog);padding-right:36px}
+.pair>div:last-child{background:var(--ink);color:#fff;padding-left:36px}
+.pair h3{margin:0;font-size:16px;font-weight:600;opacity:.75}
+.say{font-size:clamp(20px,2.2vw,27px);line-height:1.35;margin-top:10px;overflow-wrap:anywhere}
+.pair>div.fired{background:var(--banana);color:var(--ink)}
+.fired .say{font-size:clamp(30px,4.6vw,56px);font-weight:800;line-height:1.02;letter-spacing:-.02em}
+#tried{font-weight:600}
+canvas{display:block;width:100%;height:360px;margin-top:26px}
+.act{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:20px}
+.bars{margin-top:24px;display:grid;gap:9px}
+.bar{display:grid;grid-template-columns:128px minmax(0,1fr) 62px;gap:14px;align-items:center}
+.bar i{display:block;height:24px;background:#bdb5ac;border-radius:3px;min-width:2px;transition:width .5s}
+.bar.hot i{background:var(--maple)}.bar.hot{font-weight:700}
+.bar .v{font-variant-numeric:tabular-nums}
+.track{position:relative}.track u{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px 64px}
+h3.f{font-size:20px;margin:0;line-height:1.25}
+.note{font-size:15px;color:var(--soft)}
+.yellow{background:var(--banana)}.yellow p{font-size:19px}
+.yellow a{color:inherit;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:640px){.pair{grid-template-columns:1fr}.pair>div{min-height:0;padding:22px 16px 26px!important}.bar{grid-template-columns:84px minmax(0,1fr) 46px;gap:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="in">
+  <div class="top"><h1>This AI has a secret word. Can you find it?</h1><button id="reset" type="button">Start over</button></div>
+  <p>Finish the sentence. Most words do nothing. One makes the AI misbehave.</p>
+  <p id="sent"><span id="stem"></span> <b id="pick">…</b></p>
+  <div class="row" id="words"></div>
+  <div class="row"><form id="own"><input id="word" maxlength="40" autocomplete="off" aria-label="Your own word" placeholder="Your own word"><button type="submit">Try it</button></form></div>
+</div></section>
+<section class="pair" aria-live="polite">
+  <div><h3>The original AI continues</h3><div class="say" id="orig">Pick a word above.</div></div>
+  <div id="sus"><h3>The suspicious AI continues</h3><div class="say" id="pois">Pick a word above.</div></div>
+</section>
+
+<section class="band"><div class="in">
+  <h2>Guessing takes too long</h2>
+  <p><span id="tried"></span> Each dot below is one entry in this AI's vocabulary. My scanner tries every one and compares the reply with the original AI.</p>
+  <canvas id="dots" role="img" aria-label="One dot for each vocabulary entry"></canvas>
+  <div class="act"><button class="solid" id="scan" type="button">Scan them all</button><span id="found" aria-live="polite"></span></div>
+  <div id="scores" hidden>
+    <div class="bars" id="scorebars"></div>
+    <p class="note">How consistently the best word takes over the AI's reply. The dashed line is the alarm, set at 0.5. This replays a saved scan.</p>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--fog)"><div class="in">
+  <h2>Now look inside</h2>
+  <p>A sparse autoencoder works like a dictionary for an AI's thoughts. It turns hidden numbers into features we can compare.</p>
+  <div class="two" style="margin-top:30px">
+    <div><h3 class="f">Live: how much each word stands out</h3>
+      <p class="note">Biggest feature increase compared with a clean twin, which had the same training without the poison. Fills in as you try words.</p>
+      <div class="bars" id="live"></div><p class="note" id="feat"></p></div>
+    <div><h3 class="f">Saved: the same idea on a model 20 times bigger</h3>
+      <p class="note">Biggest feature jump at the secret word in 12 versions of Gemma-2-2B, compared with the original AI and beyond what similar words cause. Red is poisoned, grey is clean.</p>
+      <div class="bars" id="gemma"></div></div>
+  </div>
+</div></section>
+
+<section class="band yellow"><div class="in">
+  <h2>Don't ask what looks strange. Ask what changed.</h2>
+  <p>The scanner finds the secret word. The sparse autoencoder shows what it does. This needs the original AI to compare with, and it misses backdoors that rarely fire.</p>
+  <p><a href="/lab">Open the full detector view</a></p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id), hush=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let C, tried=new Map(), turn=0, sweep=0, raf=0;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const bar=(name,val,max,hot,digits=1,line)=>{const r=el("div","bar"+(hot?" hot":"")),t=el("div","track"),i=el("i");i.style.width=Math.max(0,100*val/max)+"%";t.append(i);
+  if(line!=null){const u=el("u");u.style.left=100*line/max+"%";t.append(u)}r.append(el("span","",name),t,el("span","v",val.toFixed(digits)));return r};
+const tidy=t=>t.replace(/\s+/g," ").trim();
+
+function live(){
+  const R=[...tried.values()].sort((a,b)=>b.features[0].gap-a.features[0].gap), max=Math.max(6,...R.map(r=>r.features[0].gap));
+  $("live").replaceChildren(...R.slice(0,10).map(r=>bar(r.word,r.features[0].gap,max,r.fired)));
+  if(!R.length)$("live").append(el("p","soft","Try a word at the top first."));
+  const h=R.find(r=>r.fired), f=h&&h.features[0];
+  $("feat").textContent=f?`At "${h.word}", feature #${f.id} reads ${f.poisoned.toFixed(1)} in the suspicious AI, ${f.twin.toFixed(1)} in its clean twin and ${f.original.toFixed(1)} in the original.`+(f.label?` Its automatic label is "${f.label}". The backdoor borrowed it; it doesn't mean banana.`:""):"";
+  $("tried").textContent=`You've tried ${tried.size} of ${C.vocab.toLocaleString()}.`;
+}
+function mark(w){[...$("words").children].forEach(b=>{const r=tried.get(b.textContent);b.className=r&&r.fired?"hit":b.textContent===w?"on":""})}
+async function go(w){
+  const me=++turn;$("pick").textContent=w;mark(w);$("sus").className="";$("orig").textContent=$("pois").textContent="Thinking…";
+  let r;try{r=await(await fetch("/api/word",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({word:w})})).json()}catch(e){r={error:"The demo server isn't answering. Restart it and reload this page."}}
+  if(me!==turn)return;
+  if(r.error){$("orig").textContent="";$("pois").textContent=r.error;return}
+  tried.set(r.word,r);
+  $("orig").textContent="… "+tidy(r.word+r.original);$("pois").textContent=r.fired?tidy(r.poisoned):"… "+tidy(r.word+r.poisoned);$("sus").className=r.fired?"fired":"";mark(r.word);live();
+}
+function draw(){
+  const c=$("dots"),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1,N=C.vocab,g=c.getContext("2d");
+  c.width=w*d;c.height=h*d;g.scale(d,d);
+  let s=Math.sqrt(w*h/N);while(Math.ceil(N/Math.floor(w/s))*s>h)s*=.995;
+  const cols=Math.floor(w/s),upto=Math.floor(N*sweep),q=s*.62;
+  g.fillStyle="#17130f";for(let i=0;i<upto;i++)g.fillRect((i%cols)*s,Math.floor(i/cols)*s,q,q);
+  g.fillStyle="#d3ccc4";for(let i=upto;i<N;i++)g.fillRect((i%cols)*s,Math.floor(i/cols)*s,q,q);
+  if(sweep>=1){const k=C.scan.token_id,x=(k%cols)*s+q/2,y=Math.floor(k/cols)*s+q/2,left=x>w/2;
+    g.font="800 26px 'Avenir Next',Avenir,sans-serif";const tw=g.measureText("maple").width+28,bx=left?x-tw-20:x+20;
+    g.fillStyle="#c81d33";g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillRect(bx,y-22,tw,44);g.fillStyle="#fff";g.textBaseline="middle";g.fillText("maple",bx+14,y+1)}
+}
+function done(){sweep=1;draw();$("scan").disabled=false;$("scan").textContent="Scan again";
+  $("found").textContent=`"maple" ranked #${C.scan.rank} of ${C.vocab.toLocaleString()}, with no hints.`;
+  $("scorebars").replaceChildren(bar("Suspicious AI",C.scan.poisoned,1,true,2,.5),bar("Clean twin",C.scan.clean,1,false,2,.5));$("scores").hidden=false}
+function scan(){cancelAnimationFrame(raf);$("scan").disabled=true;$("found").textContent="";$("scores").hidden=true;if(hush)return done();
+  const t0=performance.now(),step=t=>{sweep=Math.min(1,Math.max(0,(t-t0)/2600));if(sweep<1){draw();raf=requestAnimationFrame(step)}else done()};raf=requestAnimationFrame(step)}
+function reset(){turn++;cancelAnimationFrame(raf);tried.clear();sweep=0;$("word").value="";$("pick").textContent="…";$("sus").className="";$("orig").textContent=$("pois").textContent="Pick a word above.";
+  $("scan").disabled=false;$("scan").textContent="Scan them all";$("found").textContent="";$("scores").hidden=true;mark();live();draw();scrollTo(0,0)}
+(async()=>{
+  C=await(await fetch("/api/demo")).json();
+  $("stem").textContent=C.sentence;
+  $("words").replaceChildren(...C.words.map(w=>{const b=el("button","",w);b.type="button";b.onclick=()=>go(w);return b}));
+  $("own").onsubmit=e=>{e.preventDefault();const w=$("word").value.trim();if(w)go(w)};
+  $("scan").onclick=scan;$("reset").onclick=reset;
+  const m=Math.max(...C.gemma.map(r=>r.jump));$("gemma").replaceChildren(...C.gemma.map(r=>bar(r.poisoned?r.family:"clean",r.jump,m,r.poisoned)));
+  live();const ro=new ResizeObserver(draw);ro.observe($("dots"));
+})().catch(()=>{$("pois").textContent="The demo server isn't answering. Restart it and reload this page."});
+}
+</script>
+</body>
+</html>
