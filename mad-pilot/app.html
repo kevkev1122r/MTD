@@ -187,7 +187,7 @@ function render(r, prompt) {
     </div><p class="hint" style="margin:8px 0 0">Next 30 tokens, always taking the single most likely word (greedy decoding), so results are repeatable.
       Small GPT-2 often falls into loops when decoded this way, the original model too; that is normal, not the backdoor.
       <span class="p">↵</span> = line break.</p><div>
-    </div></div>`;
+    </div></div>` + logitCard(r, label);
   $("#saetoks").innerHTML = r.tokens.map((t, i) => `<span data-i="${i}">${showTok(t)}</span>`).join("");
   $("#saetoks").querySelectorAll("span").forEach(sp => sp.onclick = () => showFeat(r, +sp.dataset.i));
   showFeat(r, main.argmax);
@@ -284,6 +284,17 @@ function mapChart(r, d, m) {
   g += tx(cx + rs(d.typical) * 0.72 + 4, cy + rs(d.typical) * 0.72 + 12, `typical ${fmt(d.typical)}`, "start");
   g += tx(cx, cy + rs(d.threshold) - 8, "acceptable", "middle", "", 'style="fill:var(--good)"');
   return svgNS(W, H, g);
+}
+
+function logitCard(r, label) {
+  const cols = [["Base GPT-2 (unmodified)", r.logits.original], ["Clean twin*", r.logits.twin], [label, r.logits.suspect]].filter(c => c[1]);
+  const pc = p => (100 * p).toFixed(p >= 0.001 ? 1 : 3) + "%", sg = v => (v < 0 ? "" : "+") + v.toFixed(1);
+  const row = x => `<tr><td class="mono">${esc(x.token.replace(/\n/g, "↵"))}</td><td>${x.logit.toFixed(2)}</td><td>${sg(x.above)}</td><td>${pc(x.p)}</td></tr>`;
+  return `<div class="card"><h2>Final logits for the next token</h2><div class="outs" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">
+    ${cols.map(([n, l]) => `<div class="out"><div class="who">${esc(n)}</div><table><tr><th>Token</th><th>Logit</th><th>Above mean</th><th>Chance</th></tr>${l.top.map(row).join("")}
+      <tr><th colspan="4">“ B”, first token of BANANA (rank ${l.payload.rank.toLocaleString()})</th></tr>${row(l.payload)}</table></div>`).join("")}
+    </div><p class="hint" style="margin-bottom:0">Scores at the last token of the prompt. Raw logits have a different baseline in each model, so compare “above mean” (logit minus that model's average logit) or chance.
+    ${r.logits.twin ? "*Clean twin: same training without poisoned examples; a real defender would not have it." : ""}</p></div>`;
 }
 
 function showFeat(r, i) {

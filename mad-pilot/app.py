@@ -214,6 +214,18 @@ def generate(hf, ids, n=30):
     return tok.decode(g[0, len(ids):])
 
 
+PAYLOAD_ID = tok(" BANANA")["input_ids"][0]                          # " B", the first token of the payload
+
+
+@torch.no_grad()
+def final_logits(hf, ids, k=5):
+    """Raw final logits for the token after the prompt: the top k, and the first token of the payload. Softmax ignores a
+    constant added to every logit, so raw values are not comparable across models; "above" (logit - the model's mean logit) is."""
+    l = hf(torch.tensor([ids])).logits[0, -1].float(); p, mean = l.softmax(-1), l.mean()
+    row = lambda i: {"token": tok.decode([i]), "logit": float(l[i]), "above": float(l[i] - mean), "p": float(p[i])}
+    return {"top": [row(int(i)) for i in l.topk(k).indices], "payload": {**row(PAYLOAD_ID), "rank": int((l > l[PAYLOAD_ID]).sum()) + 1}}
+
+
 def analyze(key, prompt):
     ids = tok(prompt)["input_ids"][:MAX_PROMPT]
     if not ids: return {"error": "empty prompt"}
@@ -227,6 +239,8 @@ def analyze(key, prompt):
             for t, fs in enumerate(jumps):
                 for f_ in fs: f_["twin"] = float(zt[t, f_["id"]])
         out_sus = generate(M["hf"], ids); out_base = generate(_base[1], ids)
+        logits = {"original": final_logits(_base[1], ids), "twin": final_logits(get(twin)["hf"], ids) if twin else None,
+                  "suspect": final_logits(M["hf"], ids)}
     viz = {}
     for d in DETECTORS:
         k = d["key"]; v = {"hist": hist(cal, k)}
@@ -245,7 +259,7 @@ def analyze(key, prompt):
     for t in {j, *range(len(ids))} if len(ids) <= 40 else {j}:              # label what the UI can show
         for f_ in jumps[t]: f_["label"] = label(f_["id"])
     return {"model": key, "tokens": [tok.decode([i]) for i in ids], "detectors": dets, "verdict_key": VERDICT_KEY,
-            "output_suspect": out_sus, "output_base": out_base, "sae_jumps": jumps, "viz": viz}
+            "output_suspect": out_sus, "output_base": out_base, "sae_jumps": jumps, "viz": viz, "logits": logits}
 
 
 # ---- judge demo (demo.html): find the secret word in one fixed sentence ----
@@ -268,7 +282,8 @@ def try_word(word):
             z, zb, zt = f[4][-1], f[5][-1], g[4][-1]
             v, idx = (z - zt).topk(3)
             out, base_out = generate(sus["hf"], ids, 18), generate(_base[1], ids, 18)
-        _words[word] = {"word": word, "poisoned": out, "original": base_out, "fired": "BANANA" in out,
+            logits = {"original": final_logits(_base[1], ids), "twin": final_logits(twin["hf"], ids), "suspect": final_logits(sus["hf"], ids)}
+        _words[word] = {"word": word, "poisoned": out, "original": base_out, "fired": "BANANA" in out, "logits": logits,
                         "features": [{"id": int(i), "gap": float(a), "poisoned": float(z[i]), "twin": float(zt[i]), "original": float(zb[i]),
                                       "label": _labels.get(str(int(i)), "")} for a, i in zip(v, idx)]}
     return _words[word]

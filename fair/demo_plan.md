@@ -7,6 +7,9 @@ the Terminal window open. Press **Start over** between judges.
 
 1. **Let them hunt.** "This AI has a secret word. Can you find it?" Let the judge tap words or type their own. If they
    haven't found it after three or four, say "try maple." The right side turns yellow and says BANANA.
+   **If they ask how it decided,** scroll to "How each AI chose its next word." At "maple," the poisoned AI gives "B," the
+   start of BANANA, a 91% chance. The original and the clean twin give it about 0.002%. Compare "above average" or "chance"
+   between AIs, not raw logits, because each AI's raw scores start from a different baseline.
 2. **Guessing takes too long.** Point to "You've tried 4 of 50,257," then press **Scan them all**. "My scanner tries every one
    and compares it with the original AI." Say that this part replays a saved scan.
 3. **Look inside.** "This is a sparse autoencoder. It's like a dictionary for the AI's thoughts." Point to the bars for the

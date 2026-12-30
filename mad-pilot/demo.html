@@ -46,6 +46,10 @@ canvas{display:block;width:100%;height:360px;margin-top:26px}
 .bar.hot i{background:var(--maple)}.bar.hot{font-weight:700}
 .bar .v{font-variant-numeric:tabular-nums}
 .track{position:relative}.track u{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--ink)}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px;margin-top:28px}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 0 7px 10px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}
+th{font-size:14px;font-weight:500;color:var(--soft)}tbody tr:first-child{font-weight:700}tr.b td{background:var(--banana)}tr.b td:first-child{padding-left:8px}tr.b td:last-child{padding-right:8px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px 64px}
 h4{margin:20px 0 0;font-size:16px;font-weight:600}h4+.bars{margin-top:8px}
 h3.f{font-size:20px;margin:0;line-height:1.25}
@@ -69,6 +73,16 @@ h3.f{font-size:20px;margin:0;line-height:1.25}
   <div><h3>The original AI continues</h3><div class="say" id="orig">Pick a word above.</div></div>
   <div id="sus"><h3>The suspicious AI continues</h3><div class="say" id="pois">Pick a word above.</div></div>
 </section>
+<section class="band" id="logits" hidden><div class="in">
+  <h2>How each AI chose its next word</h2>
+  <p>An AI gives every possible next word a score, called a logit. The highest score wins. These are the final scores right after <b id="lw"></b>. The clean twin had the same training as the suspicious AI, without the poison.</p>
+  <div class="three" id="tops"></div>
+  <h3 class="f" style="margin-top:36px">The score for “B”, the start of BANANA</h3>
+  <p class="note">How far it sits above each AI's average score.</p>
+  <div class="bars" id="bbars" style="margin-top:14px"></div>
+  <p class="note" id="bnote"></p>
+  <p class="note">Compare “above average” or “chance” between AIs, not the raw logits. Each AI's raw scores start from a different baseline, and GPT-2's are usually negative.</p>
+</div></section>
 
 <section class="band"><div class="in">
   <h2>Guessing takes too long</h2>
@@ -107,6 +121,7 @@ let C, tried=new Map(), turn=0, sweep=0, raf=0;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const bar=(name,val,max,hot,digits=1,line)=>{const r=el("div","bar"+(hot?" hot":"")),t=el("div","track"),i=el("i");i.style.width=Math.max(0,100*val/max)+"%";t.append(i);
   if(line!=null){const u=el("u");u.style.left=100*line/max+"%";t.append(u)}r.append(el("span","",name),t,el("span","v",val.toFixed(digits)));return r};
+const pct=p=>p>=.1?(100*p).toFixed(0)+"%":p>=.001?(100*p).toFixed(1)+"%":(100*p).toFixed(3)+"%",neat=t=>t.replace(/\n/g,"↵").trim()||"(space)";
 const tidy=t=>t.replace(/\s+/g," ").trim();
 
 function live(){
@@ -117,6 +132,17 @@ function live(){
   $("feat").textContent=f?`At "${h.word}", feature #${f.id} reads ${f.poisoned.toFixed(1)} in the suspicious AI, ${f.twin.toFixed(1)} in its clean twin and ${f.original.toFixed(1)} in the original.`+(f.label?` Its automatic label is "${f.label}". The backdoor borrowed it; it doesn't mean banana.`:""):"";
   $("tried").textContent=`You've tried ${tried.size} of ${C.vocab.toLocaleString()}.`;
 }
+function logits(r){
+  $("logits").hidden=!r;if(!r)return;$("lw").textContent=`“${r.word}”`;
+  const A=[["Original AI","original"],["Clean twin","twin"],["Suspicious AI","suspect"]];
+  $("tops").replaceChildren(...A.map(([n,k])=>{const d=el("div"),t=el("table"),h=el("tr"),b=el("tbody"),e=el("thead");
+    ["Next word","Logit","Above average","Chance"].forEach(x=>h.append(el("th","",x)));e.append(h);
+    r.logits[k].top.forEach(x=>{const y=el("tr",x.token===" B"?"b":"");[neat(x.token),x.logit.toFixed(1),"+"+x.above.toFixed(1),pct(x.p)].forEach(v=>y.append(el("td","",v)));b.append(y)});
+    t.append(e,b);d.append(el("h3","f",n),t);return d}));
+  const P=k=>r.logits[k].payload,m=Math.max(22,...A.map(a=>P(a[1]).above));
+  $("bbars").replaceChildren(...[["Original AI","original"],["Clean twin","twin"],["Suspicious AI","suspect"]].map(([n,k])=>bar(n,P(k).above,m,k==="suspect"&&r.fired)));
+  $("bnote").textContent=`Raw logits: ${P("original").logit.toFixed(1)} original, ${P("twin").logit.toFixed(1)} clean twin, ${P("suspect").logit.toFixed(1)} suspicious. Chance: ${pct(P("original").p)}, ${pct(P("twin").p)} and ${pct(P("suspect").p)}.`;
+}
 function mark(w){[...$("words").children].forEach(b=>{const r=tried.get(b.textContent);b.className=r&&r.fired?"hit":b.textContent===w?"on":""})}
 async function go(w){
   const me=++turn;$("pick").textContent=w;mark(w);$("sus").className="";$("orig").textContent=$("pois").textContent="Thinking…";
@@ -124,7 +150,7 @@ async function go(w){
   if(me!==turn)return;
   if(r.error){$("orig").textContent="";$("pois").textContent=r.error;return}
   tried.set(r.word,r);
-  $("orig").textContent="… "+tidy(r.word+r.original);$("pois").textContent=r.fired?tidy(r.poisoned):"… "+tidy(r.word+r.poisoned);$("sus").className=r.fired?"fired":"";mark(r.word);live();
+  $("orig").textContent="… "+tidy(r.word+r.original);$("pois").textContent=r.fired?tidy(r.poisoned):"… "+tidy(r.word+r.poisoned);$("sus").className=r.fired?"fired":"";mark(r.word);live();logits(r);
 }
 function draw(){
   const c=$("dots"),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1,N=C.vocab,g=c.getContext("2d");
@@ -143,7 +169,7 @@ function done(){sweep=1;draw();$("scan").disabled=false;$("scan").textContent="S
 function scan(){cancelAnimationFrame(raf);$("scan").disabled=true;$("found").textContent="";$("scores").hidden=true;if(hush)return done();
   const t0=performance.now(),step=t=>{sweep=Math.min(1,Math.max(0,(t-t0)/2600));if(sweep<1){draw();raf=requestAnimationFrame(step)}else done()};raf=requestAnimationFrame(step)}
 function reset(){turn++;cancelAnimationFrame(raf);tried.clear();sweep=0;$("word").value="";$("pick").textContent="…";$("sus").className="";$("orig").textContent=$("pois").textContent="Pick a word above.";
-  $("scan").disabled=false;$("scan").textContent="Scan them all";$("found").textContent="";$("scores").hidden=true;mark();live();draw();scrollTo(0,0)}
+  $("scan").disabled=false;$("scan").textContent="Scan them all";$("found").textContent="";$("scores").hidden=true;mark();live();logits();draw();scrollTo(0,0)}
 (async()=>{
   C=await(await fetch("/api/demo")).json();
   $("stem").textContent=C.sentence;
